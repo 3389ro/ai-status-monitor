@@ -1,0 +1,98 @@
+AI Status Monitor — Third-party notices and acknowledgements
+
+AI Status Monitor is released under the MIT License. See LICENSE.txt for full
+terms.
+
+This file lists the third-party packages, public data sources and operating-
+system APIs that AI Status Monitor depends on at runtime, with their
+respective licences.
+
+============================================================================
+1. .NET 10 Runtime and WPF
+============================================================================
+
+The application is built against .NET 10 and the Windows Presentation
+Foundation (WPF) framework. The published single-file binary bundles the
+.NET runtime and the WPF native libraries as part of the self-contained
+output produced by `dotnet publish`.
+
+Licence:    MIT
+Copyright:  © Microsoft Corporation and contributors
+Source:     https://github.com/dotnet/runtime
+            https://github.com/dotnet/wpf
+
+============================================================================
+2. CommunityToolkit.Mvvm
+============================================================================
+
+Used for the source-generated MVVM observable / relay-command pattern in
+view models.
+
+Licence:    MIT
+Copyright:  © .NET Foundation and contributors
+Source:     https://github.com/CommunityToolkit/dotnet
+
+============================================================================
+3. System.Text.Json
+============================================================================
+
+Used for parsing the Statuspage summary.json / incidents.json feeds, the
+Google Cloud incidents.json feed and the local HTTP API request / response
+bodies. Bundled as part of the .NET 10 runtime.
+
+Licence:    MIT
+Copyright:  © Microsoft Corporation
+
+============================================================================
+4. Public AI provider status feeds
+============================================================================
+
+AI Status Monitor reads the official, anonymous, public status feeds that
+each AI provider publishes on its own status page. No API keys, no AI
+traffic, no prompts or responses are involved.
+
+The following feed types are parsed:
+
+  - Atlassian Statuspage `summary.json` / `incidents.json`
+        OpenAI, Anthropic Claude, Groq, Perplexity, Cohere,
+        DeepSeek (via deepseek.statuspage.io), Hugging Face, Replicate
+  - Google Cloud Status `incidents.json`
+        Google Gemini / AI Studio, Google Vertex AI
+  - Azure status RSS feed
+        Azure OpenAI, Azure AI Foundry
+  - xAI custom RSS feed (status.x.ai/feed.xml)
+        xAI
+
+The provider names visible in the application and in screenshots are
+trademarks and brand identifiers of their respective owners (OpenAI, Inc.;
+Anthropic PBC; Google LLC; Microsoft Corporation; Amazon.com, Inc.; Mistral
+AI; Groq, Inc.; Perplexity AI, Inc.; Cohere; DeepSeek; xAI; Hugging Face,
+Inc.; Replicate, Inc.). 3389 Software Outsourcing SRL is not affiliated
+with, sponsored by, or endorsed by any of these companies. They are
+referenced only because the application reads their own public status feeds.
+
+============================================================================
+5. Atlassian Statuspage feed format
+============================================================================
+
+AI Status Monitor parses the `summary.json` and `incidents.json` feed
+formats published by Atlassian Statuspage. The application does not bundle,
+mirror or redistribute any Statuspage-hosted data, branding or stylesheets.
+"Statuspage" is a trademark of Atlassian Pty Ltd.
+
+============================================================================
+6. Outbound webhook compatibility
+============================================================================
+
+The outbound webhook payload format is compatible with the standard inbound-
+webhook formats published by Slack Technologies, Inc., Microsoft Corporation
+(Microsoft Teams), Discord, Inc., Zapier, Inc., Make.com and PagerDuty, Inc.
+These trademarks are property of their respective owners; mention here
+indicates HTTP-payload compatibility only, not partnership, plugin listing
+or endorsement.
+
+============================================================================
+
+3389 Software Outsourcing SRL maintains AI Status Monitor. If you believe
+content in or alongside the application misrepresents your brand, please
+contact 3389 Software Outsourcing at office@3389.com.

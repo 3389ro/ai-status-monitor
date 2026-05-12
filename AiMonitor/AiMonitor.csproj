@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>AiMonitor</RootNamespace>
+    <AssemblyName>AIStatusMonitor</AssemblyName>
+    <ApplicationIcon>App.ico</ApplicationIcon>
+    <!-- Public semver. Bumped manually per release. The folder name under
+         src\<version>\ and release\<version>\ tracks this value. -->
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <AssemblyVersion>$(VersionPrefix).0</AssemblyVersion>
+    <FileVersion>$(VersionPrefix).0</FileVersion>
+    <InformationalVersion>$(VersionPrefix)</InformationalVersion>
+    <AssemblyTitle>AI Status Monitor</AssemblyTitle>
+    <Company>3389.ro</Company>
+    <Product>AI Status Monitor</Product>
+    <Copyright>by 3389.ro</Copyright>
+    <PublishSingleFile>true</PublishSingleFile>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Default publish profile is self-contained. Override on the CLI
+         with `dotnet publish /p:SelfContained=false` for the slim
+         framework-dependent build. Keeping the default true means a
+         plain `dotnet publish` always produces a portable single-file
+         exe. -->
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Hardcodet.NotifyIcon.Wpf" Version="2.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Bundle the icon as a WPF resource so the tray code can load it via
+         pack://application:,,,/App.ico. -->
+    <Resource Include="App.ico"/>
+    <!-- 3389.ro logo embedded for the About dialog (downloaded from the
+         publisher's site). -->
+    <Resource Include="Theme\3389-logo.png"/>
+  </ItemGroup>
+
+</Project>

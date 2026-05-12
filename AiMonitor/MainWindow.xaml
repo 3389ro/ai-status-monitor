@@ -1,0 +1,622 @@
+<Window x:Class="AiMonitor.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:AiMonitor.Converters"
+        xmlns:loc="clr-namespace:AiMonitor.Services"
+        Title="AI Status Monitor"
+        Height="780" Width="980"
+        MinHeight="600" MinWidth="780"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <conv:StatusToBrushConverter x:Key="StatusToBrush"/>
+        <conv:StringToVisibilityConverter x:Key="StringToVisibility"/>
+        <conv:BoolInvertToVisibilityConverter x:Key="BoolInvertToVisibility"/>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVisibility"/>
+        <conv:IntToVisibilityConverter x:Key="IntToVisibility"/>
+
+        <!-- Layout-only styles that depend on the global tokens but are
+             scoped to this window (they aren't reused elsewhere). -->
+
+        <Style x:Key="KpiCard" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="16,14"/>
+            <Setter Property="Margin" Value="6"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <Style x:Key="ProviderRow" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Padding" Value="2,14"/>
+        </Style>
+
+        <Style x:Key="StatusPill" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="12,4"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+        </Style>
+
+        <Style x:Key="IconButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="MinWidth" Value="38"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============================================================
+             Top menu bar — discoverable home for every command. Toolbar
+             below keeps the most common actions one click away.
+             ============================================================ -->
+        <Menu Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
+              Foreground="{DynamicResource TextPrimaryBrush}"
+              BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+              Padding="8,2">
+            <MenuItem Header="{Binding [menu.file], Source={x:Static loc:LocalizationManager.Instance}}">
+                <MenuItem Header="{Binding [menu.refresh], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding RefreshNowCommand}" InputGestureText="F5"/>
+                <Separator/>
+                <MenuItem Header="{Binding [menu.quit], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding QuitCommand}" InputGestureText="Alt+F4"/>
+            </MenuItem>
+            <MenuItem Header="{Binding [menu.view], Source={x:Static loc:LocalizationManager.Instance}}">
+                <MenuItem Header="{Binding [menu.dashboard], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding ShowDashboardCommand}"/>
+                <MenuItem Header="{Binding [menu.sticky], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding ShowStickyCommand}"/>
+                <Separator/>
+                <MenuItem Header="{Binding [menu.dark_mode], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding ToggleThemeCommand}"/>
+            </MenuItem>
+            <MenuItem Header="{Binding [menu.tools], Source={x:Static loc:LocalizationManager.Instance}}">
+                <MenuItem Header="{Binding [menu.settings], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding ShowSettingsCommand}"/>
+                <MenuItem Header="{Binding [menu.api_config], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding ShowApiConfigCommand}"/>
+                <MenuItem Header="{Binding [menu.swagger], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding OpenSwaggerDocsCommand}"/>
+            </MenuItem>
+            <MenuItem Header="{Binding [menu.help], Source={x:Static loc:LocalizationManager.Instance}}">
+                <MenuItem Header="{Binding [menu.about], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding ShowAboutCommand}"/>
+                <Separator/>
+                <MenuItem Header="{Binding [menu.visit_site], Source={x:Static loc:LocalizationManager.Instance}}"
+                          Command="{Binding VisitPublisherSiteCommand}"/>
+            </MenuItem>
+        </Menu>
+
+        <!-- ============================================================
+             Top bar — logo, title, action buttons (Refresh, API, Settings,
+             theme toggle, sticky mode).
+             ============================================================ -->
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="22,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Grid Width="30" Height="30" Margin="0,0,14,0">
+                        <Ellipse Width="8" Height="8" HorizontalAlignment="Center"
+                                 VerticalAlignment="Top" Fill="{DynamicResource SuccessBrush}"/>
+                        <Ellipse Width="8" Height="8" HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" Fill="{DynamicResource WarningBrush}"/>
+                        <Ellipse Width="8" Height="8" HorizontalAlignment="Center"
+                                 VerticalAlignment="Bottom" Fill="{DynamicResource DangerBrush}"/>
+                    </Grid>
+                    <StackPanel>
+                        <TextBlock Text="AI Status Monitor" FontSize="18" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding [app.subtitle], Source={x:Static loc:LocalizationManager.Instance}}"
+                                   FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource ToolbarButton}"
+                            Content="{Binding [toolbar.refresh], Source={x:Static loc:LocalizationManager.Instance}}"
+                            Command="{Binding RefreshNowCommand}"
+                            ToolTip="{Binding [toolbar.refresh], Source={x:Static loc:LocalizationManager.Instance}}"/>
+                    <Button Style="{StaticResource ToolbarButton}"
+                            Content="{Binding [toolbar.api], Source={x:Static loc:LocalizationManager.Instance}}"
+                            Command="{Binding ShowApiConfigCommand}" ToolTip="API configuration"/>
+                    <Button Style="{StaticResource ToolbarButton}"
+                            Content="{Binding [toolbar.settings], Source={x:Static loc:LocalizationManager.Instance}}"
+                            Command="{Binding ShowSettingsCommand}" ToolTip="Open settings"/>
+                    <Button Style="{StaticResource ToolbarButton}" Content="ⓘ"
+                            Command="{Binding ShowAboutCommand}"
+                            ToolTip="{Binding [toolbar.about], Source={x:Static loc:LocalizationManager.Instance}}"/>
+                    <Button Style="{StaticResource IconButton}" Content="◐"
+                            Command="{Binding ToggleThemeCommand}"
+                            ToolTip="{Binding [toolbar.theme], Source={x:Static loc:LocalizationManager.Instance}}"/>
+                    <Button Style="{StaticResource ToolbarButton}"
+                            Content="{Binding [toolbar.sticky], Source={x:Static loc:LocalizationManager.Instance}}"
+                            Command="{Binding ShowStickyCommand}" ToolTip="Compact widget"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ============================================================
+             Main scrollable body
+             ============================================================ -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Padding="22,18">
+            <StackPanel>
+
+                <!-- Overall AI Health hero card -->
+                <Border Style="{StaticResource ElevatedCard}" Padding="24,22">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Pulse indicator -->
+                        <Border Width="54" Height="54" CornerRadius="27"
+                                Background="{Binding OverallStatus, Converter={StaticResource StatusToBrush}}"
+                                VerticalAlignment="Center">
+                            <Ellipse Width="20" Height="20" Fill="White" Opacity="0.95"/>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding [overall.title], Source={x:Static loc:LocalizationManager.Instance}}"
+                                       FontSize="11" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock Text="{Binding OverallLabel}" FontSize="22"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <TextBlock Text="{Binding OverallDetail}" FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,4,0,0"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center"
+                                    HorizontalAlignment="Right">
+                            <TextBlock Text="{Binding OverallPercentage}" FontSize="34"
+                                       FontWeight="SemiBold" TextAlignment="Right"
+                                       Foreground="{Binding OverallStatus, Converter={StaticResource StatusToBrush}}"/>
+                            <TextBlock Text="{Binding [overall.operational], Source={x:Static loc:LocalizationManager.Instance}}"
+                                       FontSize="11"
+                                       TextAlignment="Right"
+                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- KPI cards (6 status classes) -->
+                <UniformGrid Columns="6" Margin="-6,4,-6,8">
+                    <Border Style="{StaticResource KpiCard}"
+                            Background="{DynamicResource SuccessSurfaceBrush}"
+                            BorderBrush="{DynamicResource SuccessSurfaceBrush}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource SuccessBrush}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [kpi.operational], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           Margin="8,0,0,0" FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding OperationalCount}" FontSize="26"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource KpiCard}"
+                            Background="{DynamicResource WarningSurfaceBrush}"
+                            BorderBrush="{DynamicResource WarningSurfaceBrush}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource WarningBrush}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [kpi.degraded], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           Margin="8,0,0,0" FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding DegradedCount}" FontSize="26"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource WarningBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource KpiCard}"
+                            Background="{DynamicResource PartialSurfaceBrush}"
+                            BorderBrush="{DynamicResource PartialSurfaceBrush}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource PartialBrush}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [kpi.partial], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           Margin="8,0,0,0" FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding PartialOutageCount}" FontSize="26"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource PartialBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource KpiCard}"
+                            Background="{DynamicResource DangerSurfaceBrush}"
+                            BorderBrush="{DynamicResource DangerSurfaceBrush}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource DangerBrush}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [kpi.major], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           Margin="8,0,0,0" FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding MajorOutageCount}" FontSize="26"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource KpiCard}"
+                            Background="{DynamicResource InfoSurfaceBrush}"
+                            BorderBrush="{DynamicResource InfoSurfaceBrush}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource InfoBrush}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [kpi.maintenance], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           Margin="8,0,0,0" FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding MaintenanceCount}" FontSize="26"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource InfoBrush}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource KpiCard}"
+                            Background="{DynamicResource NeutralSurfaceBrush}"
+                            BorderBrush="{DynamicResource NeutralSurfaceBrush}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource NeutralBrush}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding [kpi.unknown], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           Margin="8,0,0,0" FontSize="11"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding UnknownCount}" FontSize="26"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource NeutralBrush}"/>
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <!-- Providers list -->
+                <Border Style="{StaticResource ElevatedCard}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,8">
+                            <TextBlock Text="{Binding [section.providers], Source={x:Static loc:LocalizationManager.Instance}}"
+                                       Style="{StaticResource SectionTitle}" Margin="0"/>
+                            <TextBlock Text="{Binding LastRefreshLabel}"
+                                       HorizontalAlignment="Right" FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding Providers}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource ProviderRow}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Ellipse Width="12" Height="12"
+                                                     Fill="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                                     VerticalAlignment="Top" Margin="0,8,14,0"/>
+
+                                            <StackPanel Grid.Column="1">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                                           FontSize="15"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                <TextBlock Text="{Binding Description}" FontSize="12"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,3,0,0" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding IncidentLine}" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           Margin="0,6,0,0"
+                                                           Visibility="{Binding IncidentLine, Converter={StaticResource StringToVisibility}}"/>
+                                                <TextBlock Text="{Binding MaintenanceLine}" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           Visibility="{Binding MaintenanceLine, Converter={StaticResource StringToVisibility}}"/>
+                                                <TextBlock Text="{Binding ProviderUpdatedLine}" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           Margin="0,4,0,0"
+                                                           Visibility="{Binding ProviderUpdatedLine, Converter={StaticResource StringToVisibility}}"/>
+                                                <TextBlock Text="{Binding CheckedLine}" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}"/>
+
+                                                <!-- SLA stat cards: 7-day is the primary metric (larger,
+                                                     accent border); 30-day and 90-day are secondary. Each
+                                                     card carries a trend arrow comparing the window against
+                                                     the same-length window immediately before. -->
+                                                <Grid Margin="0,12,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="2*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- 7-DAY (primary) -->
+                                                    <Border Background="{DynamicResource SurfaceAltBrush}"
+                                                            BorderBrush="{DynamicResource AccentBrush}"
+                                                            BorderThickness="1,1,1,3" CornerRadius="8"
+                                                            Padding="16,12" Margin="0,0,6,0">
+                                                        <StackPanel>
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding [row.7day_title], Source={x:Static loc:LocalizationManager.Instance}}"
+                                                                           FontSize="10"
+                                                                           FontWeight="SemiBold" Opacity="0.7"
+                                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                                <Border Background="{DynamicResource AccentBrush}"
+                                                                        CornerRadius="3" Padding="5,1" Margin="8,-2,0,0">
+                                                                    <TextBlock Text="{Binding [row.default], Source={x:Static loc:LocalizationManager.Instance}}"
+                                                                               FontSize="9" FontWeight="SemiBold"
+                                                                               Foreground="White"/>
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Sla7d.Value}" FontSize="28"
+                                                                       FontWeight="SemiBold" Margin="0,6,0,0"
+                                                                       Foreground="{Binding Sla7d.ValueBrush}"/>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                                                <TextBlock Text="{Binding Sla7d.TrendArrow}" FontSize="14"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{Binding Sla7d.TrendBrush}"/>
+                                                                <TextBlock Text="{Binding Sla7d.TrendText}" FontSize="12"
+                                                                           Margin="6,0,0,0"
+                                                                           Foreground="{Binding Sla7d.TrendBrush}"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <!-- 30-DAY (secondary) -->
+                                                    <Border Grid.Column="1"
+                                                            Background="{DynamicResource SurfaceAltBrush}"
+                                                            BorderBrush="{DynamicResource BorderBrush}"
+                                                            BorderThickness="1" CornerRadius="8"
+                                                            Padding="12,10" Margin="3,0,3,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding [row.30day_title], Source={x:Static loc:LocalizationManager.Instance}}"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold" Opacity="0.7"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                            <TextBlock Text="{Binding Sla30d.Value}" FontSize="18"
+                                                                       FontWeight="SemiBold" Margin="0,4,0,0"
+                                                                       Foreground="{Binding Sla30d.ValueBrush}"/>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                                <TextBlock Text="{Binding Sla30d.TrendArrow}" FontSize="11"
+                                                                           Foreground="{Binding Sla30d.TrendBrush}"/>
+                                                                <TextBlock Text="{Binding Sla30d.TrendText}" FontSize="10"
+                                                                           Margin="4,0,0,0"
+                                                                           Foreground="{Binding Sla30d.TrendBrush}"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+
+                                                    <!-- 90-DAY (secondary) -->
+                                                    <Border Grid.Column="2"
+                                                            Background="{DynamicResource SurfaceAltBrush}"
+                                                            BorderBrush="{DynamicResource BorderBrush}"
+                                                            BorderThickness="1" CornerRadius="8"
+                                                            Padding="12,10" Margin="6,0,0,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding [row.90day_title], Source={x:Static loc:LocalizationManager.Instance}}"
+                                                                       FontSize="10"
+                                                                       FontWeight="SemiBold" Opacity="0.7"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                                            <TextBlock Text="{Binding Sla90d.Value}" FontSize="18"
+                                                                       FontWeight="SemiBold" Margin="0,4,0,0"
+                                                                       Foreground="{Binding Sla90d.ValueBrush}"/>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                                                <TextBlock Text="{Binding Sla90d.TrendArrow}" FontSize="11"
+                                                                           Foreground="{Binding Sla90d.TrendBrush}"/>
+                                                                <TextBlock Text="{Binding Sla90d.TrendText}" FontSize="10"
+                                                                           Margin="4,0,0,0"
+                                                                           Foreground="{Binding Sla90d.TrendBrush}"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </Grid>
+
+                                                <!-- Sparkline: 90 daily buckets matching the Statuspage standard. -->
+                                                <StackPanel Orientation="Vertical" Margin="0,6,0,0">
+                                                    <ItemsControl ItemsSource="{Binding SparklineBuckets}"
+                                                                  HorizontalAlignment="Left">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal"/>
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Rectangle Width="4" Height="22" Margin="1,0,0,0"
+                                                                           RadiusX="1" RadiusY="1"
+                                                                           Fill="{Binding Converter={StaticResource StatusToBrush}}"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <Grid Margin="0,3,0,0" Width="430" HorizontalAlignment="Left">
+                                                        <TextBlock Text="{Binding [row.90_days_ago], Source={x:Static loc:LocalizationManager.Instance}}"
+                                                                   FontSize="10"
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   HorizontalAlignment="Left"/>
+                                                        <TextBlock Text="{Binding [row.today], Source={x:Static loc:LocalizationManager.Instance}}"
+                                                                   FontSize="10"
+                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   HorizontalAlignment="Right"/>
+                                                    </Grid>
+                                                </StackPanel>
+
+                                                <!-- Expand toggle + collapsible details -->
+                                                <Button Content="{Binding ExpandLabel}"
+                                                        Command="{Binding ToggleExpandCommand}"
+                                                        Style="{StaticResource LinkButton}"
+                                                        HorizontalAlignment="Left" Margin="-10,8,0,0"/>
+
+                                                <StackPanel Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}"
+                                                            Margin="0,4,0,0">
+                                                    <TextBlock Text="{Binding UptimeDetail}" FontSize="11"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               Margin="0,2,0,8"
+                                                               Visibility="{Binding UptimeDetail, Converter={StaticResource StringToVisibility}}"/>
+
+                                                    <TextBlock Text="COMPONENTS" FontSize="10" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               Margin="0,0,0,4"
+                                                               Visibility="{Binding Components.Count, Converter={StaticResource IntToVisibility}}"/>
+                                                    <ItemsControl ItemsSource="{Binding Components}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,3">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <Ellipse Width="8" Height="8"
+                                                                             Fill="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                                                             VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                                                               FontSize="12"
+                                                                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                                                    <TextBlock Grid.Column="2" Text="{Binding StatusLabel}"
+                                                                               FontSize="11"
+                                                                               Foreground="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                                                               FontWeight="SemiBold"/>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <Border Grid.Column="2" Style="{StaticResource StatusPill}"
+                                                    Background="{Binding Status, Converter={StaticResource StatusToBrush}}"
+                                                    Margin="12,0,12,0">
+                                                <TextBlock Text="{Binding StatusLabel}" Foreground="White"
+                                                           FontSize="11" FontWeight="SemiBold"/>
+                                            </Border>
+
+                                            <Button Grid.Column="3"
+                                                    Content="{Binding [provider.open], Source={x:Static loc:LocalizationManager.Instance}}"
+                                                    Command="{Binding OpenPageCommand}"
+                                                    Style="{StaticResource ToolbarButton}"
+                                                    VerticalAlignment="Center" Margin="0"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Empty state shown when no provider is enabled. -->
+                        <StackPanel HorizontalAlignment="Center" Margin="0,24,0,8"
+                                    Visibility="{Binding HasProviders, Converter={StaticResource BoolInvertToVisibility}}">
+                            <TextBlock Text="{Binding [empty.title], Source={x:Static loc:LocalizationManager.Instance}}"
+                                       FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding [empty.body], Source={x:Static loc:LocalizationManager.Instance}}"
+                                       FontSize="12" Margin="0,6,0,12"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       HorizontalAlignment="Center"/>
+                            <Button Content="{Binding [empty.button], Source={x:Static loc:LocalizationManager.Instance}}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Command="{Binding ShowSettingsCommand}" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0" Padding="22,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Data-source disclaimer -->
+                <TextBlock Text="{Binding [footer.dataSource], Source={x:Static loc:LocalizationManager.Instance}}"
+                           FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                           VerticalAlignment="Center"/>
+
+                <!-- Last refresh timestamp -->
+                <TextBlock Grid.Column="1" Text="{Binding LastRefreshLabel}"
+                           FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                           VerticalAlignment="Center" Margin="12,0"/>
+
+                <!-- Publisher branding: "Powered by [logo]" clickable link
+                     with a subtle hover effect. The logo sits in a small
+                     padded button to stand out against the light footer. -->
+                <Button Grid.Column="2" Background="Transparent" BorderThickness="0"
+                        Cursor="Hand" Padding="10,4" Margin="12,0,0,0"
+                        Command="{Binding VisitPublisherSiteCommand}"
+                        ToolTip="https://3389.ro">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                                BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1" CornerRadius="6"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="bd" Property="Background"
+                                                        Value="{DynamicResource HoverBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding [footer.powered_by], Source={x:Static loc:LocalizationManager.Instance}}"
+                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Image Source="/Theme/3389-logo.png" Height="24"
+                               VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

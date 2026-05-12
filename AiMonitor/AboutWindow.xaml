@@ -1,0 +1,143 @@
+<Window x:Class="AiMonitor.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:AiMonitor.Services"
+        Title="About"
+        Width="520" SizeToContent="Height"
+        ResizeMode="NoResize"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True"
+        WindowStartupLocation="CenterOwner">
+
+    <Border Background="{DynamicResource SurfaceBrush}">
+        <StackPanel>
+
+            <!-- Hero: app branding + version -->
+            <Border Background="{DynamicResource SurfaceAltBrush}" Padding="28,24">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Width="48" Height="48" Margin="0,0,16,0">
+                        <Ellipse Width="12" Height="12" HorizontalAlignment="Center"
+                                 VerticalAlignment="Top" Fill="{DynamicResource SuccessBrush}"/>
+                        <Ellipse Width="12" Height="12" HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" Fill="{DynamicResource WarningBrush}"/>
+                        <Ellipse Width="12" Height="12" HorizontalAlignment="Center"
+                                 VerticalAlignment="Bottom" Fill="{DynamicResource DangerBrush}"/>
+                    </Grid>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="AI Status Monitor" FontSize="22" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+                        <TextBlock Text="{Binding [about.tagline], Source={x:Static loc:LocalizationManager.Instance}}"
+                                   FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" Margin="0,4,0,0" MaxWidth="350"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" VerticalAlignment="Top" HorizontalAlignment="Right">
+                        <TextBlock Text="{Binding [about.version], Source={x:Static loc:LocalizationManager.Instance}}"
+                                   FontSize="9" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   HorizontalAlignment="Right"/>
+                        <Border Background="{DynamicResource AccentBrush}" CornerRadius="4"
+                                Padding="8,3" Margin="0,3,0,0">
+                            <TextBlock x:Name="VersionText" FontSize="12" FontWeight="SemiBold"
+                                       FontFamily="Consolas" Foreground="White"/>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Free tool tagline -->
+            <Border Padding="28,16,28,8" Background="{DynamicResource SurfaceBrush}">
+                <TextBlock Text="{Binding [about.free_tool], Source={x:Static loc:LocalizationManager.Instance}}"
+                           FontSize="11" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentBrush}"
+                           HorizontalAlignment="Center"/>
+            </Border>
+
+            <!-- Publisher card with logo + CTA -->
+            <Border Padding="28,12,28,24" Background="{DynamicResource SurfaceBrush}">
+                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                        CornerRadius="10" Padding="22,18"
+                        Background="{DynamicResource SurfaceAltBrush}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding [about.publisher], Source={x:Static loc:LocalizationManager.Instance}}"
+                                   FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,0,0,10"/>
+
+                        <!-- 3389 logo + location -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Image Source="/Theme/3389-logo.png" Height="46"
+                                   HorizontalAlignment="Left" VerticalAlignment="Center"
+                                   Margin="0,0,16,0"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding [about.publisher_tagline], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding [about.publisher_location], Source={x:Static loc:LocalizationManager.Instance}}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Services list -->
+                        <StackPanel Margin="0,16,0,0">
+                            <TextBlock Text="{Binding [about.services_title], Source={x:Static loc:LocalizationManager.Instance}}"
+                                       FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock Text="{Binding [about.services_list], Source={x:Static loc:LocalizationManager.Instance}}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" LineHeight="18"/>
+                        </StackPanel>
+
+                        <!-- CTAs -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="0,16,0,0">
+                            <Button Content="{Binding [about.cta_contact], Source={x:Static loc:LocalizationManager.Instance}}"
+                                    Style="{StaticResource ToolbarButton}"
+                                    Click="OnContactClick"/>
+                            <Button Content="{Binding [about.cta_visit], Source={x:Static loc:LocalizationManager.Instance}}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Click="OnVisitSiteClick" Margin="0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <!-- Privacy + close footer -->
+            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0"
+                    Padding="28,14,28,18" Background="{DynamicResource SurfaceBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding [about.privacy], Source={x:Static loc:LocalizationManager.Instance}}"
+                               FontSize="10" Foreground="{DynamicResource TextMutedBrush}"
+                               TextWrapping="Wrap" VerticalAlignment="Center"
+                               MaxWidth="320"/>
+                    <Button Grid.Column="1"
+                            Content="{Binding [about.close], Source={x:Static loc:LocalizationManager.Instance}}"
+                            Style="{StaticResource ToolbarButton}"
+                            Click="OnCloseClick" Margin="0"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

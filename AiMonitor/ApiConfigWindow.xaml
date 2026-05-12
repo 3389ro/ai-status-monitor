@@ -1,0 +1,214 @@
+<Window x:Class="AiMonitor.ApiConfigWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="API Configuration"
+        Height="720" Width="820"
+        MinHeight="500" MinWidth="640"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="22,18">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <TextBlock Text="API Configuration" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Ellipse Width="9" Height="9" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource DangerBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ServerRunning}" Value="True">
+                                            <Setter Property="Fill" Value="{DynamicResource SuccessBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding ServerStateLabel, StringFormat='API: {0}'}"
+                                   Margin="8,0,16,0" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding BaseUrl}" Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="11" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource ToolbarButton}" Content="Open API docs"
+                            Command="{Binding OpenDocsCommand}"/>
+                    <Button Style="{StaticResource ToolbarButton}" Content="Start"
+                            Command="{Binding StartServerCommand}"/>
+                    <Button Style="{StaticResource ToolbarButton}" Content="Stop"
+                            Command="{Binding StopServerCommand}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Body -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="22,18">
+            <StackPanel>
+
+                <!-- General -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="GENERAL" Style="{StaticResource SectionTitle}"/>
+                        <CheckBox Style="{StaticResource ToggleSwitch}"
+                                  Content="API enabled (listener bound to 127.0.0.1)"
+                                  IsChecked="{Binding Enabled}" Margin="0,6"/>
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,4,0,0"
+                                   Text="When disabled the embedded HTTP backend is fully stopped. Toggle and click Save to apply."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Auth -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="AUTHENTICATION" Style="{StaticResource SectionTitle}"/>
+                        <CheckBox Style="{StaticResource ToggleSwitch}"
+                                  Content="Require Bearer token (recommended)"
+                                  IsChecked="{Binding RequireToken}" Margin="0,6,0,12"/>
+
+                        <TextBlock Text="Bearer token" Style="{StaticResource FieldLabel}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Style="{StaticResource FieldBox}"
+                                     Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"
+                                     FontFamily="Consolas"/>
+                            <Button Grid.Column="1" Content="Copy" Style="{StaticResource ToolbarButton}"
+                                    Margin="8,0,0,0" Command="{Binding CopyTokenCommand}"/>
+                            <Button Grid.Column="2" Content="Regenerate" Style="{StaticResource ToolbarButton}"
+                                    Command="{Binding RegenerateTokenCommand}"/>
+                        </Grid>
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,8,0,0"
+                                   Text="Send the token as 'Authorization: Bearer &lt;token&gt;'. Public endpoints (/api/health, /docs, /api/openapi.json) never require it."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Rate limit -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="RATE LIMITING" Style="{StaticResource SectionTitle}"/>
+                        <CheckBox Style="{StaticResource ToggleSwitch}"
+                                  Content="Enable per-IP rate limiting"
+                                  IsChecked="{Binding RateLimitEnabled}" Margin="0,6,0,12"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="120"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Requests per minute" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                            <TextBox Grid.Column="1" Style="{StaticResource FieldBox}"
+                                     Text="{Binding RateLimitPerMinute}"/>
+                        </Grid>
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,8,0,0"
+                                   Text="Default 60. Sliding-window evaluation; exceeding requests receive HTTP 429 + Retry-After: 60."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- IP access -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="IP ACCESS CONTROL" Style="{StaticResource SectionTitle}"/>
+
+                        <TextBlock Text="Whitelist (one IP per line; leave empty to allow all)"
+                                   Style="{StaticResource FieldLabel}"/>
+                        <TextBox Style="{StaticResource FieldBox}" AcceptsReturn="True"
+                                 Height="80" FontFamily="Consolas"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Text="{Binding IpWhitelistText, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock Text="Blacklist (one IP per line)" Style="{StaticResource FieldLabel}"
+                                   Margin="0,14,0,6"/>
+                        <TextBox Style="{StaticResource FieldBox}" AcceptsReturn="True"
+                                 Height="80" FontFamily="Consolas"
+                                 VerticalScrollBarVisibility="Auto"
+                                 Text="{Binding IpBlacklistText, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="0,10,0,0"
+                                   Text="Note: the listener is bound to 127.0.0.1, so by default only local connections are possible."/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Docs -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="DOCS &amp; ENDPOINTS" Style="{StaticResource SectionTitle}"/>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Swagger UI:" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                            <TextBlock Grid.Column="1" Text="{Binding DocsUrl}" FontFamily="Consolas"
+                                       Foreground="{DynamicResource AccentBrush}" FontSize="12"/>
+                        </Grid>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="OpenAPI 3.0 spec:" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                            <TextBlock Grid.Column="1" Text="{Binding BaseUrl, StringFormat='{}{0}/api/openapi.json'}"
+                                       FontFamily="Consolas" Foreground="{DynamicResource AccentBrush}" FontSize="12"/>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Health probe:" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"/>
+                            <TextBlock Grid.Column="1" Text="{Binding BaseUrl, StringFormat='{}{0}/api/health'}"
+                                       FontFamily="Consolas" Foreground="{DynamicResource AccentBrush}" FontSize="12"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                Padding="22,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextMutedBrush}"
+                           FontSize="12" VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Content="Save" Style="{StaticResource PrimaryButton}"
+                        Command="{Binding SaveCommand}" Margin="0"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

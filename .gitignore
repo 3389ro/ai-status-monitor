@@ -1,0 +1,47 @@
+# .NET build output
+bin/
+obj/
+publish/
+**/bin/
+**/obj/
+**/publish/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.csproj.user
+
+# IDE
+.idea/
+.vscode/
+
+# Local tooling
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local agent / editor configs we don't want public
+CLAUDE.md
+.cursorrules
+.aider*
+
+# Local config & secrets
+*.local.json
+appsettings.Development.json
+secrets.json
+.env*
+
+# Binaries published as GitHub Release assets, not committed
+*.exe
+*.dll
+*.pdb
+
+# Source ZIPs (published via Releases or the website)
+AIStatusMonitor-*-source.zip
+AIStatusMonitor-portable/
+AIStatusMonitor-portable.zip
