@@ -14,7 +14,7 @@ internal static class OpenApiSpec
       "openapi": "3.0.3",
       "info": {
         "title": "AI Status Monitor API",
-        "version": "1.0.0",
+        "version": "1.0.3",
         "description": "Local backend that exposes the monitored status snapshot, the provider catalogue, the history log, and the user configuration. Reads only public provider status pages; never accepts customer API keys or AI traffic."
       },
       "servers": [

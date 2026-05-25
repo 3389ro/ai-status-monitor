@@ -2,6 +2,76 @@
 
 All notable changes to the project, version by version. Each entry maps to the matching `src\<version>\` snapshot and `release\<version>\AIStatusMonitor.exe` binary.
 
+## [1.0.3] — 2026-05-14
+
+**Theme: recovering history for Statuspage providers with an empty incident archive.**
+
+MiniMax kept showing "Insufficient history" on every SLA window even though its status page clearly displays 90 days of per-component uptime bars. The cause: MiniMax's `incidents.json` archive is genuinely empty — it has never logged a formal incident — so the history importer had nothing to back-fill. But the page *does* publish history, as the per-day "uptime showcase" bars rendered into the page HTML.
+
+### Added — uptime-showcase fallback for the Statuspage importer
+
+- When a Statuspage provider's `incidents.json` returns **zero** qualifying incidents, `HistoryImporter.ImportUptimeShowcaseAsync` now scrapes the per-day uptime bars from the status page HTML:
+  - Each `<rect class="uptime-day component-X day-N">` is one calendar day; the `fill` colour sits on the page's green→yellow→red uptime gradient.
+  - The exact green / red / no-data hex values are read from the page's own `history.json` config — the colours are themeable per page, so nothing is hard-coded.
+  - The relative `day-N` index is resolved to an absolute UTC date, so the synthesised `IncidentId` is stable across re-imports.
+  - Each off-green day becomes a nominal one-hour interval (the bars carry no duration). Red-half days → Partial Outage (counts toward the SLA); green-yellow-half days → Degraded (shown on the 90-day timeline, excluded from the headline SLA, matching the "outages only" rule). An Operational coverage marker is recorded at the earliest monitored day so the windows are anchored.
+- Net effect for MiniMax: 7-day and 30-day SLA now compute from real data (~97–98 %) instead of "Insufficient history". The 90-day window honestly stays "Insufficient history" — MiniMax's page only goes back ~44 days, less than the 80 % coverage the 90-day window requires.
+- Providers with a healthy `incidents.json` (OpenAI, Anthropic, …) are **completely unaffected** — the fallback only runs when the incident archive is empty, so each status page is handled by whichever path fits its actual data.
+
+### Notes
+
+- No change to the live parser, the provider catalogue, the privacy stance, the HTTP API surface or any persisted format.
+- The uptime-showcase SLA is an approximation — Statuspage's bars publish a per-day colour but no per-day duration. It is intentionally conservative and never a misleading 100 %.
+
+## [1.0.2] — 2026-05-14
+
+**Theme: recovering the providers that had gone dark.**
+
+Three catalogued providers had migrated off Atlassian Statuspage and were showing "Unknown" / "Insufficient history" because their old `/api/v2/summary.json` URLs now return an HTML page (the Statuspage parser threw `invalid statuspage payload: '<' is an invalid start of a value`). Two of them publish perfectly good machine-readable feeds on their new platforms — they just needed a parser. The other two genuinely have no public endpoint and are now handled honestly.
+
+### Added — two new parser families
+
+- **`Instatus` parser** — Perplexity moved to Instatus. Reads `summary.json` for the live page state plus any active incidents / maintenances. Instatus exposes no public incident-history endpoint (`/v2/incidents.json`, `/history.json` and the RSS/Atom feeds all 404), so Perplexity's SLA is built from live observation only — honest, and a clear improvement over the previous state where the live fetch returned an 82-byte stub the old Statuspage parser mapped to "Operational" only by accident.
+- **`BetterStack` parser** — Hugging Face moved to Better Stack. A single `index.json` carries *both* the live state (`aggregate_state` + a per-resource component list) *and* ~90 days of per-resource daily uptime history, so it feeds both the live parser and `HistoryImporter` from one endpoint. Hugging Face now reports real status, real sub-components and a real 90-day SLA. The importer also records an Operational-severity coverage marker at the start of the `status_history` span so a fully-healthy Better Stack provider anchors its SLA window correctly instead of falling back to "Insufficient history".
+
+### Added — `Unsupported` parser kind for providers with no feed
+
+- **Mistral AI** and **Zhipu AI (GLM)** publish JavaScript single-page apps (Mistral on Checkly, Zhipu a custom Vue app) with no stable public JSON/RSS endpoint. Mistral's only data path is a multi-step internal POST API behind an undocumented Nuxt server route; Zhipu's JS bundles are not served to non-browser clients at all. Both are now `ParserKind.Unsupported`: `StatusFetcher` short-circuits the fetch entirely — no pointless HTTP call, and no misleading "first seen" timestamp that would later let the SLA logic publish a number with no data behind it — and reports them as "Unknown — provider publishes no machine-readable status endpoint" instead of a raw JSON parse error.
+
+### Changed
+
+- **Perplexity** — `FetchUrl` → `https://status.perplexity.com/summary.json`, parser → `Instatus`.
+- **Hugging Face** — `FetchUrl` → `https://status.huggingface.co/index.json`, parser → `BetterStack`.
+- **Mistral AI** / **Zhipu AI (GLM)** — parser → `Unsupported`.
+- `ParserKind` now has 7 values: `Statuspage`, `GoogleCloud`, `Azure`, `XaiRss`, `Instatus`, `BetterStack`, `Unsupported`. `ParserFactory` and `HistoryImporter.ImportProviderAsync` wired accordingly.
+- OpenAPI spec `version` field bumped to `1.0.2` (it had been left at `1.0.0`).
+
+### Notes
+
+- 16 of the 18 catalogued providers now resolve to a working machine-readable source (up from 14 — Perplexity's old one only worked by accident); Mistral and Zhipu are honestly flagged as unsupported until they publish a real feed.
+- No change to the privacy stance, the HTTP API surface, the SLA arithmetic, or any persisted format. `Status.Label()` values and the `incidents.json` / `config.json` shapes are untouched — existing state files load unchanged.
+
+### Researched but not adopted
+
+- **Mistral / Checkly** — `status.mistral.ai` is a Checkly-hosted Nuxt SPA. Its data path is `POST /api/status-page-resolver` (empty body resolves via the `Host` header) → returns only page *metadata* (id, name, theme); the actual status/component/incident data is fetched by a separate route that lives in one of dozens of lazy-loaded Nuxt chunks and was not worth reverse-engineering for a fragile, undocumented internal API. Left as `Unsupported`; revisit if Checkly ships a documented public feed.
+
+## [1.0.1] — 2026-05-12
+
+**Theme: Chinese AI providers.**
+
+- **Added Moonshot AI (Kimi)** — `status.moonshot.cn`, standard Atlassian Statuspage. 16 sub-components, ~50-incident archive — the best historical coverage of the new batch.
+- **Added MiniMax** — `status.minimax.io`, standard Atlassian Statuspage. 4 sub-components.
+- **Added SiliconFlow** — `siliconflow.statuspage.io` (the custom domain `status.siliconflow.cn` doesn't resolve cleanly from outside CN; the underlying Atlassian endpoint does). 6 sub-components: www / api / cloud / webpage / docs / API.
+- **Added Zhipu AI (GLM)** — `status.bigmodel.cn`. Zhipu publishes a Vue.js single-page-app status page with **no machine-readable JSON endpoint** (same situation as Mistral and Hugging Face). It's listed in the catalogue for completeness; the app reports it honestly as "Unknown" / "Insufficient history" rather than fabricating data. If Zhipu later publishes a real feed, only `ProviderRegistry.cs` needs a one-line `FetchUrl` change.
+- Provider catalogue is now **18 providers**: OpenAI, Anthropic Claude, Google Gemini / AI Studio, Google Vertex AI, Azure OpenAI, Azure AI Foundry, Mistral, Groq, Perplexity, Cohere, DeepSeek, xAI, Hugging Face, Replicate, Moonshot AI (Kimi), MiniMax, SiliconFlow, Zhipu AI (GLM).
+- All four new providers use the existing `Statuspage` parser + `HistoryImporter` path — no new parser code needed. Moonshot, MiniMax and SiliconFlow back-fill incident history on first launch exactly like the other Statuspage providers.
+- Defaults unchanged — the new providers are opt-in from Settings, like every other non-default provider.
+- `NOTICE.txt` updated with the new providers and a note on which catalogued providers do not expose a machine-readable feed.
+
+### Researched but not added
+
+- **Qwen / Alibaba, Baidu ERNIE, 01.AI / Yi, StepFun, Baichuan** — no reachable Atlassian-style or RSS status endpoint found from outside China at build time. Can be added later if/when they publish a machine-readable feed.
+
 ## [1.0.0] — 2026-05-12
 
 **First public release.**

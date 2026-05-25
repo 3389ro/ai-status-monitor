@@ -7,6 +7,14 @@ public enum ParserKind
     GoogleCloud,
     Azure,
     XaiRss,
+    Instatus,
+    BetterStack,
+    /// <summary>
+    /// Provider publishes no machine-readable status endpoint (custom JS
+    /// single-page app with no JSON/RSS feed). The fetch is short-circuited
+    /// in <see cref="Services.StatusFetcher"/> and reported as Unknown.
+    /// </summary>
+    Unsupported,
 }
 
 /// <summary>Catalogue entry for a single AI provider status source.</summary>

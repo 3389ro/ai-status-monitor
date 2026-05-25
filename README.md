@@ -5,7 +5,7 @@ C# · .NET 10 · WPF · Single-file portable `.exe` · No installer · No teleme
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE.txt)
 [![Platform: Windows 10/11 x64](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6)](https://3389.ro/tools/aistatusmonitor)
-[![Latest: 1.0.0](https://img.shields.io/badge/Latest-1.0.0-B4E04A)](https://github.com/3389ro/ai-status-monitor/releases/latest)
+[![Latest: 1.0.3](https://img.shields.io/badge/Latest-1.0.3-B4E04A)](https://github.com/3389ro/ai-status-monitor/releases/latest)
 
 Maintained by [3389 Software Outsourcing](https://3389.ro). Open source under the MIT License — see [`LICENSE.txt`](LICENSE.txt) and [`NOTICE.txt`](NOTICE.txt) for third-party attributions.
 
@@ -22,16 +22,21 @@ It is **not** an AI testing or benchmarking tool. It never sends synthetic AI re
 
 ---
 
-## Providers (14 out of the box)
+## Providers (18 out of the box)
 
 | Family | Providers | Feed format |
 |---|---|---|
-| Atlassian Statuspage (`summary.json`) | OpenAI · Anthropic Claude · Groq · Perplexity · Cohere · DeepSeek\* · Hugging Face · Replicate | Statuspage |
+| Atlassian Statuspage (`summary.json`) | OpenAI · Anthropic Claude · Groq · Cohere · DeepSeek\* · Replicate · Moonshot AI / Kimi · MiniMax · SiliconFlow | Statuspage |
 | Google Cloud Status (`incidents.json`) | Google Gemini / AI Studio · Google Vertex AI | GoogleCloud |
 | Azure status RSS | Azure OpenAI · Azure AI Foundry | Azure |
 | xAI custom RSS | xAI | XaiRss |
+| Instatus (`summary.json`) | Perplexity | Instatus |
+| Better Stack (`index.json`) | Hugging Face | BetterStack |
+| Unsupported (no public feed) | Mistral AI · Zhipu AI / GLM | reported as Unknown |
 
 \* DeepSeek's custom-domain `status.deepseek.com` is behind a TLS-fingerprint anti-bot for Windows SChannel clients. The application reads the underlying `deepseek.statuspage.io` endpoint instead — identical data, reachable from anywhere.
+
+Mistral and Zhipu publish JavaScript single-page apps with no machine-readable JSON / RSS endpoint. They are listed in the catalogue for completeness and reported honestly as "Unknown" rather than fabricated data.
 
 ---
 

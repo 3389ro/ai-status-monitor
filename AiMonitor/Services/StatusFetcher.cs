@@ -221,6 +221,13 @@ public sealed class StatusFetcher : IAsyncDisposable
 
     private async Task<ProviderStatus> FetchOne(Provider provider, CancellationToken token)
     {
+        // Providers with no machine-readable endpoint are short-circuited —
+        // there is nothing to fetch, and recording a "first seen" timestamp
+        // would let the SLA logic eventually publish a number we have no real
+        // data behind.
+        if (provider.Parser == ParserKind.Unsupported)
+            return ProviderStatus.Unknown(provider, UnsupportedParser.Reason);
+
         try
         {
             using var resp = await _http.GetAsync(provider.FetchUrl,

@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using AiMonitor.Models;
+using AiMonitor.Services.Parsers;
 
 namespace AiMonitor.Services;
 
@@ -115,6 +117,10 @@ public sealed class HistoryImporter : IDisposable
             ParserKind.GoogleCloud => ImportGoogleCloudAsync(provider, token),
             ParserKind.Azure => ImportAzureAsync(provider, token),
             ParserKind.XaiRss => ImportXaiAsync(provider, token),
+            ParserKind.BetterStack => ImportBetterStackAsync(provider, token),
+            // Instatus exposes no public incident-history endpoint and
+            // Unsupported providers have no endpoint at all — both build SLA
+            // from live observation only.
             _ => Task.FromResult(0),
         };
 
@@ -122,14 +128,13 @@ public sealed class HistoryImporter : IDisposable
 
     private async Task<int> ImportStatuspageAsync(Provider provider, CancellationToken token)
     {
-        var url = StatuspageBase(provider.FetchUrl) + "/api/v2/incidents.json";
-        var json = await _http.GetStringAsync(url, token).ConfigureAwait(false);
+        var baseUrl = StatuspageBase(provider.FetchUrl);
+        var json = await _http.GetStringAsync(baseUrl + "/api/v2/incidents.json", token).ConfigureAwait(false);
         var doc = JsonSerializer.Deserialize<StatuspageIncidentsResponse>(json,
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        if (doc?.Incidents is null) return 0;
 
         var intervals = new List<IncidentInterval>();
-        foreach (var inc in doc.Incidents)
+        foreach (var inc in doc?.Incidents ?? new List<StatuspageIncidentEntry>())
         {
             if (inc.CreatedAt is null) continue;
             var severity = MapStatuspageImpact(inc.Impact);
@@ -145,6 +150,22 @@ public sealed class HistoryImporter : IDisposable
                 Source = "import",
             });
         }
+
+        // Some Statuspage providers keep an empty incident archive but still
+        // publish the per-day "uptime showcase" bars on the status page itself
+        // (MiniMax, SiliconFlow). When `incidents.json` gave us nothing, fall
+        // back to scraping those bars so the SLA is not stuck on "Insufficient
+        // history" for a provider that does have a usable history.
+        if (intervals.Count == 0)
+        {
+            try
+            {
+                intervals.AddRange(
+                    await ImportUptimeShowcaseAsync(provider, baseUrl, token).ConfigureAwait(false));
+            }
+            catch { /* best-effort — the page HTML or history.json may be unavailable */ }
+        }
+
         if (intervals.Count > 0) _incidents.Upsert(intervals);
         return intervals.Count;
     }
@@ -153,6 +174,132 @@ public sealed class HistoryImporter : IDisposable
     {
         var u = new Uri(fetchUrl);
         return $"{u.Scheme}://{u.Host}";
+    }
+
+    // --- Statuspage uptime showcase ----------------------------------------
+
+    private static readonly Regex UptimeRectRegex = new(
+        "<rect\\b[^>]*?\\bfill=\"#([0-9A-Fa-f]{6})\"[^>]*?\\bclass=\"uptime-day component-([A-Za-z0-9]+) day-(\\d+)\"",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Parses the per-day "uptime showcase" SVG bars rendered on a Statuspage
+    /// status page. Each <c>&lt;rect class="uptime-day component-X day-N"&gt;</c>
+    /// is one calendar day; its <c>fill</c> colour encodes that day's uptime on
+    /// a green→yellow→red gradient (the page's configured green = a perfect
+    /// day, the no-data grey = not yet monitored). The bars carry no duration,
+    /// so each non-perfect day becomes a nominal one-hour interval — the same
+    /// approximation the Better Stack importer makes. Day colours are split by
+    /// which gradient half they fall in: the red half (a genuine outage day)
+    /// becomes a Partial Outage that counts toward the SLA; the green-yellow
+    /// half (a 99-point-something day) becomes Degraded, which shows on the
+    /// timeline but is excluded from the headline SLA, matching invariant #3.
+    /// An Operational coverage marker is recorded at the earliest monitored
+    /// day so the SLA window is anchored.
+    /// </summary>
+    private async Task<List<IncidentInterval>> ImportUptimeShowcaseAsync(
+        Provider provider, string baseUrl, CancellationToken token)
+    {
+        var result = new List<IncidentInterval>();
+
+        // The bar colours are themeable per page — read the exact operational,
+        // outage and no-data hex values from history.json rather than guessing.
+        var historyJson = await _http.GetStringAsync(baseUrl + "/history.json", token).ConfigureAwait(false);
+        var pageCfg = JsonSerializer.Deserialize<StatuspageHistory>(historyJson,
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })?.PageStatus?.Page;
+        var green = (pageCfg?.CssGreens ?? "").Trim().TrimStart('#');
+        var red = (pageCfg?.CssReds ?? "").Trim().TrimStart('#');
+        var noData = string.IsNullOrWhiteSpace(pageCfg?.CssNoData)
+            ? "C1C5CB" : pageCfg!.CssNoData!.Trim().TrimStart('#');
+        if (string.IsNullOrEmpty(green) || string.IsNullOrEmpty(red))
+            return result; // can't classify days without both gradient endpoints
+
+        var html = await _http.GetStringAsync(baseUrl + "/", token).ConfigureAwait(false);
+        var rects = UptimeRectRegex.Matches(html);
+        if (rects.Count == 0) return result;
+
+        var maxDay = 0;
+        foreach (Match m in rects)
+            maxDay = Math.Max(maxDay, int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture));
+
+        var today = DateTimeOffset.UtcNow.UtcDateTime.Date;
+        DateTimeOffset? earliestCovered = null;
+
+        foreach (Match m in rects)
+        {
+            var fill = m.Groups[1].Value;
+            var componentId = m.Groups[2].Value;
+            var dayIndex = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+
+            // No-data days are not coverage — skip them entirely.
+            if (fill.Equals(noData, StringComparison.OrdinalIgnoreCase)) continue;
+
+            // day-N is a relative index (day-maxDay == today), so resolve it to
+            // an absolute UTC date — that keeps the IncidentId stable across
+            // re-imports even though the index shifts each day.
+            var dayStart = new DateTimeOffset(today.AddDays(-(maxDay - dayIndex)), TimeSpan.Zero);
+            if (earliestCovered is null || dayStart < earliestCovered) earliestCovered = dayStart;
+
+            // A perfect (pure-green) day — counts as coverage, not an incident.
+            if (fill.Equals(green, StringComparison.OrdinalIgnoreCase)) continue;
+
+            // Off-green day. Classify by which gradient half the colour sits in:
+            // closer to the outage red → a real outage day; otherwise it was a
+            // 99-point-something day, tracked as Degraded only.
+            var severity = HexDistanceSquared(fill, red) < HexDistanceSquared(fill, green)
+                ? Status.PartialOutage
+                : Status.Degraded;
+
+            result.Add(new IncidentInterval
+            {
+                IncidentId = $"sp-uptime-{provider.Id}-{componentId}-{dayStart:yyyy-MM-dd}",
+                ProviderId = provider.Id,
+                Title = $"Reduced uptime ({dayStart:yyyy-MM-dd})",
+                Severity = severity,
+                Start = dayStart,
+                End = dayStart.AddHours(1),
+                Source = "import",
+            });
+        }
+
+        if (earliestCovered is not null)
+        {
+            result.Add(new IncidentInterval
+            {
+                IncidentId = $"sp-uptime-{provider.Id}-coverage",
+                ProviderId = provider.Id,
+                Title = "(history coverage start)",
+                Severity = Status.Operational,
+                Start = earliestCovered.Value,
+                End = earliestCovered.Value.AddDays(1),
+                Source = "import",
+            });
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Squared RGB distance between two 6-digit hex colours (no leading '#').
+    /// Returns <see cref="int.MaxValue"/> for unparseable input so it never
+    /// wins a "closest colour" comparison.
+    /// </summary>
+    private static int HexDistanceSquared(string a, string b)
+    {
+        if (!TryParseHex(a, out var ar, out var ag, out var ab) ||
+            !TryParseHex(b, out var br, out var bg, out var bb))
+            return int.MaxValue;
+        int dr = ar - br, dg = ag - bg, db = ab - bb;
+        return dr * dr + dg * dg + db * db;
+    }
+
+    private static bool TryParseHex(string hex, out int r, out int g, out int b)
+    {
+        r = g = b = 0;
+        if (string.IsNullOrEmpty(hex) || hex.Length != 6) return false;
+        return int.TryParse(hex.AsSpan(0, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out r)
+            && int.TryParse(hex.AsSpan(2, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out g)
+            && int.TryParse(hex.AsSpan(4, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out b);
     }
 
     private static Status MapStatuspageImpact(string? impact) =>
@@ -177,6 +324,118 @@ public sealed class HistoryImporter : IDisposable
         [JsonPropertyName("impact")] public string? Impact { get; set; }
         [JsonPropertyName("created_at")] public DateTimeOffset? CreatedAt { get; set; }
         [JsonPropertyName("resolved_at")] public DateTimeOffset? ResolvedAt { get; set; }
+    }
+
+    // history.json — used only for the themeable uptime-bar colour config.
+    private sealed class StatuspageHistory
+    {
+        [JsonPropertyName("page_status")] public StatuspageHistoryPageStatus? PageStatus { get; set; }
+    }
+
+    private sealed class StatuspageHistoryPageStatus
+    {
+        [JsonPropertyName("page")] public StatuspageHistoryPage? Page { get; set; }
+    }
+
+    private sealed class StatuspageHistoryPage
+    {
+        [JsonPropertyName("css_greens")] public string? CssGreens { get; set; }
+        [JsonPropertyName("css_reds")] public string? CssReds { get; set; }
+        [JsonPropertyName("css_no_data")] public string? CssNoData { get; set; }
+    }
+
+    // --- Better Stack ------------------------------------------------------
+
+    /// <summary>
+    /// Better Stack embeds ~90 days of per-resource daily uptime history in
+    /// the same <c>index.json</c> the live parser reads, so the history import
+    /// just re-fetches that document and turns every non-operational day into
+    /// an interval. The same outage often shows up under several resources;
+    /// that is intentional — <see cref="UptimeCalculator"/> merges overlapping
+    /// intervals before summing downtime so it is not double-counted.
+    /// </summary>
+    private async Task<int> ImportBetterStackAsync(Provider provider, CancellationToken token)
+    {
+        var json = await _http.GetStringAsync(provider.FetchUrl, token).ConfigureAwait(false);
+        var doc = BetterStackParser.Deserialize(json);
+        if (doc?.Included is null) return 0;
+
+        var intervals = new List<IncidentInterval>();
+        DateTimeOffset? earliestDay = null;
+        foreach (var item in doc.Included)
+        {
+            if (!string.Equals(item.Type, "status_page_resource", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var attrs = item.Attributes;
+            if (attrs?.StatusHistory is null) continue;
+            var resourceName = BetterStackParser.ResourceName(attrs);
+
+            foreach (var day in attrs.StatusHistory)
+            {
+                if (string.IsNullOrWhiteSpace(day.Day)) continue;
+                if (!DateTimeOffset.TryParse(day.Day, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal, out var dayStart))
+                    continue;
+                if (earliestDay is null || dayStart < earliestDay) earliestDay = dayStart;
+
+                Status severity;
+                DateTimeOffset end;
+                if (day.DowntimeDuration > 0)
+                {
+                    severity = Status.MajorOutage;
+                    end = dayStart.AddSeconds(Math.Min(day.DowntimeDuration, 86400));
+                }
+                else if (day.MaintenanceDuration > 0)
+                {
+                    severity = Status.Maintenance;
+                    end = dayStart.AddSeconds(Math.Min(day.MaintenanceDuration, 86400));
+                }
+                else
+                {
+                    // A non-operational day with no recorded duration — mark a
+                    // nominal one-hour window so it still shows in the timeline.
+                    severity = BetterStackParser.MapState(day.Status);
+                    if (severity is Status.Operational or Status.Unknown) continue;
+                    end = dayStart.AddHours(1);
+                }
+
+                intervals.Add(new IncidentInterval
+                {
+                    IncidentId = $"bs-{provider.Id}-{item.Id}-{day.Day}",
+                    ProviderId = provider.Id,
+                    Title = string.IsNullOrEmpty(resourceName)
+                        ? (day.Status ?? "incident")
+                        : $"{resourceName}: {day.Status}",
+                    Severity = severity,
+                    Start = dayStart,
+                    End = end,
+                    Source = "import",
+                });
+            }
+        }
+
+        // Anchor SLA coverage at the start of the status_history span. Unlike
+        // an incident archive (which only lists outages), Better Stack tells
+        // us explicitly that the earlier days were observed and operational —
+        // record that as an Operational-severity marker so UptimeCalculator
+        // counts the span as covered. Operational intervals are ignored by the
+        // downtime sum and the daily timeline, so this only affects coverage.
+        if (earliestDay is not null)
+        {
+            intervals.Insert(0, new IncidentInterval
+            {
+                IncidentId = $"bs-{provider.Id}-coverage",
+                ProviderId = provider.Id,
+                Title = "(history coverage start)",
+                Severity = Status.Operational,
+                Start = earliestDay.Value,
+                End = earliestDay.Value.AddDays(1),
+                Source = "import",
+            });
+        }
+
+        if (intervals.Count > 0) _incidents.Upsert(intervals);
+        return intervals.Count;
     }
 
     // --- Google Cloud ------------------------------------------------------

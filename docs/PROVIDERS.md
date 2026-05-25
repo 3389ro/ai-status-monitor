@@ -6,10 +6,13 @@ Per-provider notes and known issues. Read this before touching `Services\Provide
 
 | Parser | Used by | Source format |
 |---|---|---|
-| `Statuspage` | OpenAI · Anthropic · DeepSeek · Groq · Cohere · Perplexity · Replicate · Mistral · Hugging Face | Atlassian `summary.json` (current state + components + incidents) + `/api/v2/incidents.json` (archive) |
+| `Statuspage` | OpenAI · Anthropic · DeepSeek · Groq · Cohere · Replicate · Moonshot AI / Kimi · MiniMax · SiliconFlow | Atlassian `summary.json` (current state + components + incidents) + `/api/v2/incidents.json` (archive). When `incidents.json` is empty, the importer falls back to scraping the per-day "uptime showcase" bars from the page HTML — see below. |
 | `GoogleCloud` | Google AI Studio / Gemini · Vertex AI | `https://status.cloud.google.com/incidents.json` filtered by `ServiceTag` |
 | `Azure` | Azure OpenAI · Azure AI Foundry | `https://azurestatuscdn.azureedge.net/en-us/status/feed/` (RSS) filtered by `ServiceTag` |
 | `XaiRss` | xAI | `https://status.x.ai/feed.xml` (RSS, all resolved) |
+| `Instatus` | Perplexity | `summary.json` (live page state + active incidents). No public history endpoint — SLA from live observation only |
+| `BetterStack` | Hugging Face | `index.json` (live `aggregate_state` + per-resource components + ~90 days of embedded daily uptime history) |
+| `Unsupported` | Mistral AI · Zhipu AI / GLM | No machine-readable feed — fetch is short-circuited, provider reported as "Unknown" |
 
 ## OpenAI
 
@@ -42,25 +45,29 @@ Per-provider notes and known issues. Read this before touching `Services\Provide
 
 ## Mistral AI
 
-- **Migrated off Atlassian Statuspage to a custom static page.** No JSON or RSS endpoint is publicly available at `https://status.mistral.ai/` — every API-like path returns the HTML "Page not found" template.
-- We left it in the catalogue using the old Statuspage URL; the parser fails fast, the provider shows up as "Unknown" status with `Insufficient history` for all SLA windows.
-- Honest "we don't know" beats fake 100 %. If Mistral re-publishes a feed at some point, swap `FetchUrl` and we'll start collecting again.
+- **Runs a Checkly-hosted status page.** `status.mistral.ai` is a Nuxt single-page app; the old `https://status.mistral.ai/api/v2/summary.json` URL now returns the SPA's HTML "Page not found" template.
+- There *is* a data path, but it is an undocumented multi-step internal API: `POST /api/status-page-resolver` with an empty body `{}` resolves the page via the `Host` header — but it returns only page *metadata* (id, name, theme; no status, components or incidents). The actual status data is fetched by a separate route buried in one of dozens of lazy-loaded Nuxt chunks. Reverse-engineering a fragile internal API for one provider was judged not worth it.
+- Marked `ParserKind.Unsupported`: `StatusFetcher` short-circuits the fetch and the provider shows up as "Unknown" with `Insufficient history` for all SLA windows. Honest "we don't know" beats a fake 100 %. If Checkly ships a documented public feed, add a parser and swap `FetchUrl`.
 
 ## Hugging Face
 
-- Same story as Mistral — migrated to a custom static page. `https://status.huggingface.co/api/v2/summary.json` returns HTML.
-- They do publish an Atom-style feed at `https://status.huggingface.co/feed.atom` (actually RSS 2.0 inside) with paired "X went down" / "X recovered" items, but it would require a dedicated parser (pair items by GUID to form intervals). Not yet implemented.
-- Currently shows "Unknown" / "Insufficient history". A future iteration could add a paired-RSS parser to recover this.
+- **Migrated to Better Stack** (formerly Better Uptime). `FetchUrl` = `https://status.huggingface.co/index.json`, parser = `BetterStack`.
+- `index.json` is a JSON:API document that carries *both* the live state and ~90 days of per-resource daily uptime history, so the same endpoint feeds the live parser **and** `HistoryImporter.ImportBetterStackAsync` — no separate archive fetch.
+- `data.attributes.aggregate_state` → overall status; each `included` entry of type `status_page_resource` → a sub-component with its own `status` and a `status_history` array of `{day, status, downtime_duration, maintenance_duration}` records (durations in seconds).
+- The importer turns every non-operational day into an interval and additionally records one Operational-severity "coverage marker" at the start of the history span — so a fully-healthy provider still anchors its SLA windows instead of falling back to "Insufficient history". The same outage often appears under several resources; that is fine, `UptimeCalculator` merges overlapping intervals before summing downtime.
+- The old `/api/v2/summary.json` returns HTML. There is also a `feed.rss` with paired "X went down" / "X recovered" items, but `index.json` is richer (it has the durations) so the RSS feed is not used.
+
+## Perplexity
+
+- **Migrated off Atlassian Statuspage to Instatus.** `FetchUrl` = `https://status.perplexity.com/summary.json`, parser = `Instatus`.
+- `summary.json` reports `page.status` (`UP` / `HASISSUES` / `UNDERMAINTENANCE`) plus `activeIncidents` / `activeMaintenances` arrays. When the page has issues, severity is refined from the worst active incident's `impact` (`MINOR` / `MAJOR` / `CRITICAL`).
+- **Instatus exposes no public incident-history endpoint** — `/v2/incidents.json`, `/history.json`, `/feed.rss` and `/feed.atom` all 404; `/v2/components.json` works but lists components only, no history. So `HistoryImporter` imports nothing for Instatus providers and Perplexity's SLA is built purely from live observation (the `firstSeen` timestamp + transitions seen between polls). Shows "Insufficient history" until the app has watched long enough — honest.
+- The old `/api/v2/summary.json` still responds, but with an 82-byte stub (`{"page":{...,"status":"UP"}}`) that the previous Statuspage parser mapped to "Operational" only by accident — the `Instatus` parser reads the real shape.
 
 ## Groq
 
 - Endpoint: `https://groqstatus.com/api/v2/summary.json`
 - Standard Statuspage, ~20 components, ~25 historical incidents
-
-## Perplexity
-
-- Endpoint: `https://status.perplexity.com/api/v2/summary.json`
-- Standard Statuspage; current archive can be quite small (~0–5 incidents) — when there are 0 imported and the app hasn't observed long enough, shows "Insufficient history" honestly
 
 ## Cohere
 
@@ -92,6 +99,17 @@ Per-provider notes and known issues. Read this before touching `Services\Provide
 - Endpoint: `https://www.replicatestatus.com/api/v2/summary.json`
 - Standard Statuspage, ~13 components, ~20 historical incidents
 
+## MiniMax · SiliconFlow — Statuspage providers with an empty incident archive
+
+- Both run a standard Atlassian Statuspage, so the live `summary.json` parse works normally. But their `/api/v2/incidents.json` is **empty** — they have never logged a formal incident — so the normal history importer has nothing to back-fill and every SLA window used to read "Insufficient history".
+- The status page itself *does* publish history: the per-day "uptime showcase" bars. `HistoryImporter.ImportUptimeShowcaseAsync` is the fallback that kicks in when `incidents.json` yields zero qualifying incidents:
+  - Each `<rect class="uptime-day component-X day-N">` in the page HTML is one calendar day; the `fill` colour sits on the page's green→yellow→red uptime gradient.
+  - The exact green / red / no-data hex values come from the page's own `history.json` (`css_greens` / `css_reds` / `css_no_data`) — they are themeable per page, so never hard-code them.
+  - `day-N` is a *relative* index (`day-maxN` == today); it is resolved to an absolute UTC date so the synthesised `IncidentId` (`sp-uptime-{provider}-{component}-{date}`) is stable across re-imports.
+  - The bars carry **no duration**, so each off-green day becomes a nominal one-hour interval. Red-half days → Partial Outage (counts toward the SLA); green-yellow-half days → Degraded (timeline only). An Operational coverage marker is recorded at the earliest monitored day.
+- This is an **approximation** — honest and intentionally conservative, never a misleading 100 %. For MiniMax it currently yields ~97–98 % over 7-/30-day windows; the 90-day window correctly stays "Insufficient history" because MiniMax's page only goes back ~44 days.
+- The fallback only runs when `incidents.json` is empty, so providers with a real incident archive (OpenAI, Anthropic, …) are completely unaffected.
+
 ## Adding a new provider
 
 1. Add an entry to the `All` list in `Services\ProviderRegistry.cs`.
@@ -104,10 +122,11 @@ Per-provider notes and known issues. Read this before touching `Services\Provide
 
 ## Adding alternate parsers
 
-The four parser families above don't cover all shapes (Mistral's pure-HTML page, Hugging Face's paired-RSS feed). If you implement a new family:
+Seven parser families exist today: `Statuspage`, `GoogleCloud`, `Azure`, `XaiRss`, `Instatus`, `BetterStack`, `Unsupported`. If a provider uses none of these shapes:
 
 1. Add a new `ParserKind` enum value in `Models\Provider.cs`.
-2. Implement `IProviderParser` in `Services\Parsers\YourParser.cs`.
+2. Implement `IProviderParser` in `Services\Parsers\YourParser.cs`. Never throw on malformed input — classify failures as `Status.Unknown` via `ProviderStatus.Unknown`.
 3. Register it in `Services\Parsers\ParserFactory.For`.
-4. Add a matching `ImportYourFamilyAsync` method in `Services\HistoryImporter` returning the count of imported intervals.
-5. Wire it in `HistoryImporter.ImportProviderAsync`.
+4. If the family has a history source, add an `ImportYourFamilyAsync` method in `Services\HistoryImporter` returning the count of imported intervals, and wire it into `HistoryImporter.ImportProviderAsync`. If it has no history source (like `Instatus`), let it fall through to the `_ =>` default and the SLA builds from live observation only.
+
+If the provider publishes *no* machine-readable feed at all, don't write a parser — set its `Parser` to `ParserKind.Unsupported`. `StatusFetcher` short-circuits the fetch (no HTTP call, no `firstSeen` timestamp) and the provider is reported honestly as "Unknown". This is the right call for JavaScript single-page status pages whose data only loads via in-browser scripts (Mistral's Checkly page, Zhipu's Vue app).

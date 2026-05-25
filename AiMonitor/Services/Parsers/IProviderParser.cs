@@ -21,6 +21,9 @@ public static class ParserFactory
         ParserKind.GoogleCloud => new GoogleCloudParser(),
         ParserKind.Azure => new AzureParser(),
         ParserKind.XaiRss => new XaiRssParser(),
+        ParserKind.Instatus => new InstatusParser(),
+        ParserKind.BetterStack => new BetterStackParser(),
+        ParserKind.Unsupported => new UnsupportedParser(),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }

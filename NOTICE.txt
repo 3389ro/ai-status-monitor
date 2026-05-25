@@ -54,22 +54,35 @@ traffic, no prompts or responses are involved.
 The following feed types are parsed:
 
   - Atlassian Statuspage `summary.json` / `incidents.json`
-        OpenAI, Anthropic Claude, Groq, Perplexity, Cohere,
-        DeepSeek (via deepseek.statuspage.io), Hugging Face, Replicate
+        OpenAI, Anthropic Claude, Groq, Cohere,
+        DeepSeek (via deepseek.statuspage.io), Replicate,
+        Moonshot AI / Kimi, MiniMax, SiliconFlow
   - Google Cloud Status `incidents.json`
         Google Gemini / AI Studio, Google Vertex AI
   - Azure status RSS feed
         Azure OpenAI, Azure AI Foundry
   - xAI custom RSS feed (status.x.ai/feed.xml)
         xAI
+  - Instatus `summary.json`
+        Perplexity
+  - Better Stack status-page `index.json`
+        Hugging Face
+
+Two catalogued providers do not publish a machine-readable status feed:
+Mistral AI runs a Checkly-hosted JavaScript single-page app whose only data
+path is a multi-step internal API, and Zhipu AI / GLM publishes a custom
+JavaScript single-page app at status.bigmodel.cn with no public JSON
+endpoint. They are listed in the provider catalogue for completeness; the
+application reports them honestly as "Unknown" rather than fabricating data.
 
 The provider names visible in the application and in screenshots are
 trademarks and brand identifiers of their respective owners (OpenAI, Inc.;
 Anthropic PBC; Google LLC; Microsoft Corporation; Amazon.com, Inc.; Mistral
 AI; Groq, Inc.; Perplexity AI, Inc.; Cohere; DeepSeek; xAI; Hugging Face,
-Inc.; Replicate, Inc.). 3389 Software Outsourcing SRL is not affiliated
-with, sponsored by, or endorsed by any of these companies. They are
-referenced only because the application reads their own public status feeds.
+Inc.; Replicate, Inc.; Moonshot AI; MiniMax; SiliconFlow; Zhipu AI /
+Z.ai). 3389 Software Outsourcing SRL is not affiliated with, sponsored by,
+or endorsed by any of these companies. They are referenced only because the
+application reads their own public status feeds.
 
 ============================================================================
 5. Atlassian Statuspage feed format
